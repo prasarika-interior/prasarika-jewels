@@ -1,0 +1,91 @@
+{
+  "entities": {
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Public storefront configuration including shop identity, contact details, timings, and hero banner.",
+      "type": "object",
+      "properties": {
+        "shopName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "tagline": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "address": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "contactNumber": { "type": "string", "minLength": 7, "maxLength": 30 },
+        "whatsappNumber": { "type": "string", "minLength": 7, "maxLength": 30 },
+        "timing": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "heroHeading": { "type": "string", "minLength": 2, "maxLength": 150 },
+        "heroSubheading": { "type": "string", "minLength": 2, "maxLength": 300 },
+        "heroImage": { "type": "string", "minLength": 1, "maxLength": 450000 },
+        "ownerEmail": { "type": "string", "minLength": 0, "maxLength": 150 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "shopName",
+        "address",
+        "contactNumber",
+        "timing",
+        "heroHeading",
+        "heroSubheading",
+        "heroImage",
+        "updatedAt"
+      ]
+    },
+    "ServiceItem": {
+      "title": "ServiceItem",
+      "description": "A jewellery shop service shown on the Services page.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "image": { "type": "string", "minLength": 1, "maxLength": 450000 },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "description", "image", "sortOrder", "updatedAt"]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "A jewellery photo or YouTube video displayed in the Gallery.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Gold", "Silver", "Bridal", "Daily Wear"] },
+        "mediaType": { "type": "string", "enum": ["image", "video"] },
+        "src": { "type": "string", "minLength": 1, "maxLength": 450000 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 300 },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "mediaType", "src", "sortOrder", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin role document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 150 },
+        "role": { "type": "string", "enum": ["admin"] }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Public shop information, timings, contact details, and hero content."
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceItem" },
+      "description": "Jewellery services list editable by the shop admin."
+    },
+    "/gallery/{itemId}": {
+      "schema": { "$ref": "#/entities/GalleryItem" },
+      "description": "Gallery photographs and YouTube videos editable by the shop admin."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Explicit admin UID registry for role-based write access."
+    }
+  }
+}

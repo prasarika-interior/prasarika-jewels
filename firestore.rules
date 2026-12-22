@@ -1,0 +1,145 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.email == 'prasarikakumari@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidMediaUrl(url) {
+      return url is string && url.size() >= 1 && url.size() <= 450000;
+    }
+
+    function isValidSiteConfig(data) {
+      return data.shopName is string && data.shopName.size() >= 2 && data.shopName.size() <= 100
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 200
+        && data.contactNumber is string && data.contactNumber.size() >= 7 && data.contactNumber.size() <= 30
+        && data.timing is string && data.timing.size() >= 2 && data.timing.size() <= 100
+        && data.heroHeading is string && data.heroHeading.size() >= 2 && data.heroHeading.size() <= 150
+        && data.heroSubheading is string && data.heroSubheading.size() >= 2 && data.heroSubheading.size() <= 300
+        && isValidMediaUrl(data.heroImage)
+        && data.updatedAt is timestamp
+        && (!('tagline' in data) || (data.tagline is string && data.tagline.size() <= 200))
+        && (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 30))
+        && (!('ownerEmail' in data) || (data.ownerEmail is string && data.ownerEmail.size() <= 150));
+    }
+
+    function isValidService(data) {
+      return isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.description is string && data.description.size() <= 400
+        && isValidMediaUrl(data.image)
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 500
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryItem(data) {
+      return isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.category in ['Gold', 'Silver', 'Bridal', 'Daily Wear']
+        && data.mediaType in ['image', 'video']
+        && isValidMediaUrl(data.src)
+        && (!('description' in data) || (data.description is string && data.description.size() <= 300))
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 5000
+        && data.updatedAt is timestamp
+        && (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    // Storefront public configuration (single doc: main)
+    match /siteConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create: if isAdmin()
+        && isValidId(configId)
+        && isValidSiteConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['shopName', 'address', 'contactNumber', 'timing', 'heroHeading', 'heroSubheading', 'heroImage', 'updatedAt'])
+        && incoming().keys().hasOnly(['shopName', 'tagline', 'address', 'contactNumber', 'whatsappNumber', 'timing', 'heroHeading', 'heroSubheading', 'heroImage', 'ownerEmail', 'updatedAt']);
+      allow update: if isAdmin()
+        && isValidId(configId)
+        && isValidSiteConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'tagline', 'address', 'contactNumber', 'whatsappNumber', 'timing', 'heroHeading', 'heroSubheading', 'heroImage', 'ownerEmail', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Services catalog (client queries where('sortOrder', '>=', 0))
+    match /services/{serviceId} {
+      allow get: if isValidId(serviceId);
+      allow list: if resource.data.sortOrder is number && resource.data.sortOrder >= 0;
+      allow create: if isAdmin()
+        && isValidId(serviceId)
+        && isValidService(incoming())
+        && incoming().id == serviceId
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['id', 'name', 'description', 'image', 'sortOrder', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'name', 'description', 'image', 'sortOrder', 'updatedAt']);
+      allow update: if isAdmin()
+        && isValidId(serviceId)
+        && isValidService(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'image', 'sortOrder', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(serviceId);
+    }
+
+    // Gallery photos and YouTube videos (client queries where('category', 'in', [...]))
+    match /gallery/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if resource.data.category in ['Gold', 'Silver', 'Bridal', 'Daily Wear'];
+      allow create: if isAdmin()
+        && isValidId(itemId)
+        && isValidGalleryItem(incoming())
+        && incoming().id == itemId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['id', 'title', 'category', 'mediaType', 'src', 'sortOrder', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['id', 'title', 'category', 'mediaType', 'src', 'description', 'sortOrder', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin()
+        && isValidId(itemId)
+        && isValidGalleryItem(incoming())
+        && incoming().id == existing().id
+        && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt)
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'mediaType', 'src', 'description', 'sortOrder', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(itemId);
+    }
+
+    // Restricted admin UID registry (no client writes)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // Connectivity probe document
+    match /test/{docId} {
+      allow read: if false;
+      allow write: if false;
+    }
+  }
+}
